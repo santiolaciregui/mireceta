@@ -14,6 +14,8 @@ export interface SendNotificationPayload {
 
 export interface SendNotificationResult {
   success: boolean;
+  /** US-017: Immutable text snapshot of the payload accepted by the provider. */
+  messageText?: string;
   messageId?: string;
   error?: string;
   details?: Record<string, unknown>;

@@ -1,3 +1,4 @@
+import { whatsAppChatText } from './notification/WhatsAppMessageText.js';
 import { OrderRepository } from '../repositories/OrderRepository.js';
 import { PatientRepository } from '../repositories/PatientRepository.js';
 import { UserRepository } from '../repositories/UserRepository.js';
@@ -349,7 +350,7 @@ export class ChatService {
       if (currentUser.role === 'paciente') {
         patientDoc.lastPatientWhatsAppInteractionAt = nowIso;
       }
-      await patientDoc.save();
+      if (currentUser.role === 'paciente') await patientDoc.save();
     }
 
     // 2. Update all orders belonging to this patient
@@ -365,7 +366,7 @@ export class ChatService {
       if (currentUser.role === 'paciente') {
         ord.lastPatientWhatsAppInteractionAt = nowIso;
       }
-      await this.orderRepo.update(ord.id, {
+      if (currentUser.role === 'paciente') await this.orderRepo.update(ord.id, {
         messages: ord.messages,
         lastPatientWhatsAppInteractionAt: ord.lastPatientWhatsAppInteractionAt
       });
@@ -419,6 +420,17 @@ export class ChatService {
           entityId: clean,
           details: `Mensaje guardado en chat del sistema. No se despachó WhatsApp porque el paciente no tiene teléfono registrado.`
         });
+      }
+
+      // US-017: Store one snapshot after dispatch, preserving attachments and the message ID.
+      newMessage.text = whatsAppChatText(whatsAppDispatch, newMessage.text || '');
+      if (patientDoc) {
+        patientDoc.messages = patientDoc.messages.map((message: any) => message.id === newMessage.id ? newMessage : message);
+        await patientDoc.save();
+      }
+      for (const ord of patientOrders) {
+        ord.messages = ord.messages.map((message: any) => message.id === newMessage.id ? newMessage : message);
+        await this.orderRepo.update(ord.id, { messages: ord.messages });
       }
 
       await auditLogService.log({

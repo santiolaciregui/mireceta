@@ -1,3 +1,5 @@
+import { whatsAppChatText } from './notification/WhatsAppMessageText.js';
+import type { SendNotificationResult } from './notification/adapters/NotificationAdapter.js';
 import { FirstRequestPromotionService, benefitAudit } from './FirstRequestPromotionService.js';
 import { cancellableOrderStatuses } from '../../src/utils/orderCancellation.js';
 import {observeAnalyticsOrder} from './analyticsStore.js';
@@ -68,6 +70,21 @@ export class OrderService {
       }
       return msg;
     });
+  }
+
+  // US-017: Keep the same snapshot and ID in the order and patient conversation.
+  private async appendConversationMessage(order: any, message: any): Promise<void> {
+    order.messages = this.sanitizeOrderMessages([...(order.messages || []).filter((existing: any) => existing.id !== message.id), message]);
+    if (!order.patientDni) return;
+    try {
+      const patient = await this.patientRepo.findByDni(cleanDni(order.patientDni), order.tenantId || 'TEN-0001');
+      if (patient) {
+        patient.messages = this.sanitizeOrderMessages([...(patient.messages || []).filter((existing: any) => existing.id !== message.id), message]);
+        await patient.save();
+      }
+    } catch (error) {
+      console.error('[OrderService] Unable to save the patient conversation snapshot:', error);
+    }
   }
 
   async getOrdersForUser(currentUser: any, summaryOnly = false) {
@@ -823,6 +840,8 @@ export class OrderService {
       });
     }
 
+    if (updateData.messages) order.messages = updateData.messages;
+
     // 4. Auto-dispatch notifications & chat message when recipe is first issued
     const host = process.env.PUBLIC_URL || 'https://mireceta.online';
     const recipeLink = `${host}/api/orders/public/${order.id}/pdf`;
@@ -832,8 +851,9 @@ export class OrderService {
     const shouldNotifyUpdatedFile = wasAlreadyIssued && isFileUpdated && Boolean(updateData.notifyPatient);
 
     if (isFirstTimeEmission || shouldNotifyUpdatedFile) {
+      let emissionDispatch: SendNotificationResult | undefined;
       if ((deliveryMethod === 'whatsapp' || deliveryMethod === 'both' || !order.patientEmail) && order.patientPhone) {
-        notificationService.sendRecipeIssuedWhatsApp({
+        emissionDispatch = await notificationService.sendRecipeIssuedWhatsApp({
           tenantId: order.tenantId || 'TEN-0001',
           patientPhone: order.patientPhone,
           patientName: order.patientName,
@@ -843,7 +863,7 @@ export class OrderService {
           recipePdfUrl: order.recipePdfUrl,
           obraSocial: order.obraSocial,
           obraSocialNumber: order.obraSocialNumber
-        }).catch((err) => console.error('Error enviando WhatsApp de receta:', err));
+        }).catch(() => ({ success: false, error: 'WhatsApp dispatch failed.' }));
       }
 
       if ((deliveryMethod === 'email' || deliveryMethod === 'both' || !order.patientPhone) && order.patientEmail) {
@@ -884,7 +904,7 @@ export class OrderService {
         senderRole: currentUser?.role || 'medico',
         timestamp: new Date().toISOString(),
         status: 'sent',
-        text: chatText,
+        text: whatsAppChatText(emissionDispatch, chatText),
         ...(!isElectronic && !isExternalLink ? {
           fileUrl: order.recipePdfUrl || recipeLink,
           fileName: order.recipePdfName || `receta_${order.id}.pdf`,
@@ -892,24 +912,12 @@ export class OrderService {
         } : {})
       };
 
-      const currentOrderMsgs = Array.isArray(order.messages) ? order.messages : [];
-      order.messages = this.sanitizeOrderMessages([...currentOrderMsgs, emissionChatMessage]);
-
-      if (order.patientDni) {
-        const cleanPatientDni = cleanDni(order.patientDni);
-        this.patientRepo.findByDni(cleanPatientDni, order.tenantId || 'TEN-0001').then((pDoc) => {
-          if (pDoc) {
-            const currentPatientMsgs = Array.isArray(pDoc.messages) ? pDoc.messages : [];
-            pDoc.messages = this.sanitizeOrderMessages([...currentPatientMsgs, emissionChatMessage]);
-            pDoc.save().catch((pErr) => console.error('Error guardando mensaje en paciente:', pErr));
-          }
-        }).catch((pErr) => console.error('Error buscando paciente para chat:', pErr));
-      }
+      await this.appendConversationMessage(order, emissionChatMessage);
     }
 
     // 4b. Auto-dispatch WhatsApp notification when recipe is rejected (coordinating full refund)
     if (updateData.status === 'Rechazada' && order.patientPhone) {
-      notificationService.sendRecipeRejectedWhatsApp({
+      const rejectionDispatch = await notificationService.sendRecipeRejectedWhatsApp({
         tenantId: order.tenantId || 'TEN-0001',
         patientPhone: order.patientPhone,
         patientName: order.patientName,
@@ -917,16 +925,20 @@ export class OrderService {
         reason: updateData.doctorNotes || order.doctorNotes || 'No cumple con los criterios clínicos requeridos para la prescripción.',
         refundAmount: order.paymentAmount,
         interactionRecord: order
-      }).catch((err) => console.error('Error enviando WhatsApp de solicitud rechazada:', err));
+      }).catch(() => ({ success: false, error: 'WhatsApp dispatch failed.' }));
+      await this.appendConversationMessage(order, {
+        id: generateMessageId(), sender: 'sistema', senderName: 'Sistema', senderRole: 'sistema',
+        timestamp: new Date().toISOString(), status: 'sent',
+        text: whatsAppChatText(rejectionDispatch, `La solicitud #${order.id} fue rechazada.`),
+      });
     }
 
     // 5. If messages are updated by doctor, dispatch WhatsApp notification
     if (updateData.messages) {
-      order.messages = updateData.messages;
       const lastMsg = updateData.messages[updateData.messages.length - 1];
 
       if (lastMsg && (lastMsg.sender === 'medico' || lastMsg.sender === 'colaborador' || lastMsg.sender === 'admin') && order.patientPhone) {
-        notificationService.sendDoctorInquiryWhatsApp({
+        const inquiryDispatch = await notificationService.sendDoctorInquiryWhatsApp({
           tenantId: order.tenantId || 'TEN-0001',
           patientPhone: order.patientPhone,
           patientName: `${order.patientName} ${order.patientLastName}`.trim(),
@@ -934,7 +946,11 @@ export class OrderService {
           orderId: order.id,
           messageText: lastMsg.text || 'Nuevo archivo adjunto en la consulta',
           interactionRecord: order
-        }).catch((err) => console.error('Error enviando WhatsApp de consulta médica:', err));
+        }).catch(() => ({ success: false, error: 'WhatsApp dispatch failed.' }));
+        await this.appendConversationMessage(order, {
+          ...lastMsg, id: lastMsg.id || generateMessageId(),
+          text: whatsAppChatText(inquiryDispatch, lastMsg.text || ''),
+        });
       }
     }
 
@@ -1039,7 +1055,7 @@ export class OrderService {
     const tenantId = order.tenantId || 'TEN-0001';
     const operatorName = currentUser?.name ? `${currentUser.name} ${currentUser.lastName || ''} (${currentUser.role || 'Usuario'})`.trim() : 'Sistema';
 
-    let waResult: { success: boolean; error?: string } | undefined;
+    let waResult: SendNotificationResult | undefined;
     let emailResult: { success: boolean; error?: string } | undefined;
 
     const shouldSendWa = channel === 'whatsapp' || channel === 'both';
@@ -1060,7 +1076,7 @@ export class OrderService {
           obraSocial: order.obraSocial,
           obraSocialNumber: order.obraSocialNumber
         });
-        waResult = { success: res.success, error: res.error };
+        waResult = res;
       }
     }
 
@@ -1099,7 +1115,7 @@ export class OrderService {
     const logDetails = `Reenvío de link de receta solicitado por ${operatorName}. Exitosos: [${channelsSent.join(', ') || 'ninguno'}]. Fallidos: [${channelsFailed.join(', ') || 'ninguno'}].`;
 
     // Persist resend event as chat message in patient conversation
-    const channelText = channel === 'both' ? 'WhatsApp y Correo electrónico' : channel === 'whatsapp' ? 'WhatsApp' : 'Correo electrónico';
+    const channelText = channelsSent.map(sentChannel => sentChannel === 'Email' ? 'Correo electrónico' : sentChannel).join(' y ') || 'los canales solicitados';
     const isExternalLinkResend = getOrderRecipeFiles(order)[0]?.kind === 'link';
     const isElectronicResend = order.recipePdfUrl === 'PAMI' || order.recipePdfUrl === 'IOMA';
     const resendText = isElectronicResend
@@ -1113,7 +1129,9 @@ export class OrderService {
       senderRole: currentUser?.role || 'medico',
       timestamp: new Date().toISOString(),
       status: 'sent',
-      text: resendText,
+      text: whatsAppChatText(waResult, !isOverallSuccess
+        ? 'No se pudo enviar la receta por los canales solicitados.'
+        : resendText),
       ...(!isElectronicResend && !isExternalLinkResend ? {
         fileUrl: order.recipePdfUrl || recipeLink,
         fileName: order.recipePdfName || `receta_${order.id}.pdf`,

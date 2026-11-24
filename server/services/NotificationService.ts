@@ -1,3 +1,4 @@
+import { whatsAppChatText } from './notification/WhatsAppMessageText.js';
 import { AdapterRegistry } from './notification/adapters/AdapterRegistry.js';
 import { NotificationChannel, SendNotificationResult, TestConnectionResult } from './notification/adapters/NotificationAdapter.js';
 import { NotificationConfigRepository } from '../repositories/NotificationConfigRepository.js';
@@ -193,7 +194,7 @@ export class NotificationService {
       channel,
       templateCode,
       subject: finalSubject,
-      body: finalBody,
+      body: result.messageText ?? finalBody,
       status: result.success ? 'sent' : 'failed',
       messageId: result.messageId,
       error: result.error,
@@ -562,6 +563,9 @@ export class NotificationService {
               const tenantId = targetPatient?.tenantId || 'TEN-0001';
               const patientName = targetPatient?.name || contactName;
               const rejectionText = await this.getAudioRejectionMessage(tenantId, patientName);
+              const audioDispatch = await this.sendNotification({
+                tenantId, channel: 'whatsapp', to: senderPhone, body: rejectionText,
+              }).catch(() => ({ success: false, error: 'WhatsApp dispatch failed.' }));
               const replyTimestamp = new Date().toISOString();
 
               const autoReplyMessage: any = {
@@ -569,9 +573,9 @@ export class NotificationService {
                 sender: 'sistema',
                 senderName: 'Sistema',
                 senderRole: 'sistema',
-                text: rejectionText,
+                text: whatsAppChatText(audioDispatch, rejectionText),
                 timestamp: replyTimestamp,
-                status: 'delivered'
+                status: 'sent'
               };
 
               // Persistir respuesta automática en el paciente
@@ -586,18 +590,6 @@ export class NotificationService {
                 await this.orderRepo.update(order.id, {
                   messages: order.messages
                 });
-              }
-
-              // Enviar respuesta por WhatsApp al paciente
-              try {
-                await this.sendNotification({
-                  tenantId,
-                  channel: 'whatsapp',
-                  to: senderPhone,
-                  body: rejectionText
-                });
-              } catch (dispatchErr) {
-                console.error('[NotificationService] Error enviando respuesta automática de audio vía WhatsApp:', dispatchErr);
               }
 
               // Registrar en auditoría
@@ -794,7 +786,7 @@ export class NotificationService {
       method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
     });
     const sent = await sendResponse.json() as { messages?: Array<{ id?: string }>; error?: { message?: string } };
-    return sendResponse.ok ? { success: true, messageId: sent.messages?.[0]?.id } : { success: false, error: sent.error?.message || 'WhatsApp rechazó el archivo.' };
+    return sendResponse.ok ? { success: true, messageId: sent.messages?.[0]?.id, messageText: payload[type]?.caption || '' } : { success: false, error: sent.error?.message || 'WhatsApp rechazó el archivo.' };
   }
 
   /**
