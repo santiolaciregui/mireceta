@@ -1,12 +1,12 @@
-# US-014 — Continue the exact checkout safely
-Date: 2026-10-21
+# US-017 — Match conversation text to the WhatsApp dispatch
+Date: 2026-11-17. Authorized: user requests all cases.
 
-Implement in the existing React/Express project, preserving previous work. This is a repair of the existing flow; generic NestJS/output scaffold does not apply. No dependencies, migrations, historical updates, cancellation, notifications, deployment or commits.
+Use the existing Express/Mongoose/React application and its existing file locations (not the generic skill output/NestJS scaffold). No new dependencies or infrastructure. Preserve unrelated working changes and all historical messages. No commits or deployment in this task.
 
-- Persist a small checkout journal, scoped to authenticated tenant/user and independent of photo drafts, before creating an order. Keep the same request ID after failures, reload and reopening. Use browser Web Locks to serialize journal creation across tabs; fail closed when storage/locking is unavailable.
-- Reconcile an uncertain create response by its exact request ID through an authenticated ownership-checked endpoint. Never search for similar orders. Remove the 15-second patient/amount/content heuristic.
-- Offer explicit actions to continue the linked checkout, view the order, or start a new request without modifying the previous one. Do not silently copy changed form data onto an existing order. Preserve exact journal on network failures. New request deliberately clears the journal and resets all order/payment state.
-- Authenticate checkout creation; verify tenant/patient/dependent ownership, eligible order status and payment method before provider calls. Verify provider payment status before opening another checkout. Block paid, processing, medically in-progress and closed requests; display an already-paid order without starting payment.
-- Test request-ID persistence, concurrent tabs, unknown response, storage/network failure, changed content, ownership and state/payment boundaries. Run tests, TypeScript and build. Report production/browser limitations honestly.
+For every existing patient conversation dispatch (staff chat, legacy order chat, first recipe emission, updated recipe notification, resend, rejection, and automated audio replies), persist the actual successful WhatsApp text. The shared adapter must report direct text or render the exact final Meta template name/language with the parameters actually sent, including header/body/footer/button labels. Resolve templates through the configured WABA and credential, bounded timeout, exact language/name, no invented local fallback text. If unavailable, preserve send success and display an explicit template-content-unavailable marker. Failed sends must not be described as successfully sent. Do not add authentication codes or staff alerts to patient conversations. Generic notifications still record the actual dispatch content in their notification log.
 
-DevOps Required: NO. Review must be reported honestly; no independent reviewer is implied.
+Keep existing attachment handling, sender attribution, tenant boundaries, delivery channels, and local chat behavior without WhatsApp. Avoid duplicated messages. Await emission dispatch before composing the persisted snapshot. Do not depend on a later read of a mutable Meta template to render historical conversations.
+
+Tests: mocked Meta retrieval with positional/named parameters, header/footer/buttons, exact language after retries, direct-text fallback, missing WABA/permissions/timeouts/malformed or missing components; conversation persistence for all existing dispatch paths, no duplicate snapshots, failure and email-only behavior. Run existing unit suite, TypeScript and build. Record limitations honestly; no live messages or patient-data changes.
+
+Configuration: expose the existing optional WABA businessAccountId credential in notification settings and document WHATSAPP_BUSINESS_ACCOUNT_ID. Missing ID or template-read permission produces an explicit unavailable marker; never blocks a successful send.

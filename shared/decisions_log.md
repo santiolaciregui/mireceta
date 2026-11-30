@@ -53,3 +53,17 @@
 
 | 2026-10-29 | Developer / DevOps | US-015 T-001 through T-007 implemented locally | First-party capture, separate MongoDB collections, scoped tokens/quotas, passive business facts, resumable reconciliation, cohort metrics, admin UI and ExcelJS export. Flags default off; no production operations. |
 | 2026-10-29 | Local validation | US-015: 489/489 tests, 85.20% Node overall line coverage, TypeScript/build/diff checks passed | AnalyticsView inspected with synthetic responses on desktop/mobile; real API persistence/provider/cron and independent QA not performed. See docs/web-analytics-validation.md. |
+
+| 2026-11-10 | Developer | US-016 first request promotion implemented and locally validated | Approved plan; existing Express/Mongoose/React stack; atomic Order consumption with partial unique tenant/account index; default off; unsafe historical provider links require review; 541 tests pass; production activation pending. |
+
+| 2026-11-10 | Validation | Added 28 promotion regression tests; 569/569 passing | Actual React summary markup, authenticated API failure paths, admin enable/disable and index failures, claim races, and provider persisted-amount checks. No new dependencies or real payments. |
+
+| 2026-11-10 | Developer | Added configurable inclusive Argentina desde/hasta dates | Backward-compatible start default/preservation; server interval validation, future scheduling, 11 additional tests (580 total), synthetic admin native-input save verified; remains off and undeployed. |
+
+| 2026-11-10 | Deployment | User explicitly authorized public GitHub main push and Vercel production | cfd418a; Vercel success; production frontend matches local asset; health 200 and database connected; promotion config requires authentication (401); no promotion activation, private patient edits or real payments. |
+
+| 2026-11-10 | Deployment | Embedded first-request bonus inside medication fee card; removed separate new-form card | 582 tests pass; 57e6615 deployed successfully in Vercel. No new browser screenshot due runtime initialization failure. |
+
+| 2026-11-17 | PM | US-017: use actual WhatsApp dispatch snapshots across patient chat paths | Existing architecture; no DevOps, dependencies or historical rewrites. |
+
+| 2026-11-17 | Developer | US-017 implemented in existing application: Meta text snapshots, all patient dispatch callers, WABA configuration | 39 new unit tests; 621/621 pass, coverage 87.56%, types/build/diff pass. No independent review, live provider writes, commit or deployment. |
