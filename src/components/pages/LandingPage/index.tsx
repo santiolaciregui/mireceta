@@ -274,11 +274,11 @@ export default function LandingPage({ onGoToLogin }: LandingPageProps) {
 
                 <div className="space-y-4">
                   <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.15] text-white">
-                    Solicitá tu medicación y realizamos la receta por tu obra social <span className="text-[#14BE99]">en 24 hs.</span>
+                    Solicitá tu receta de manera online
                   </h1>
                   
                   <p className="text-sm sm:text-lg text-slate-200 font-medium leading-relaxed max-w-2xl mx-auto lg:mx-0">
-                    Un médico matriculado evaluará tu pedido y renovará tu receta para que la entregues en la farmacia, con un mínimo costo.
+                    Un médico matriculado evalúa tu pedido y, si corresponde, emite tu receta <strong>por tu obra social</strong>. Si no corresponde, te devolvemos el dinero.
                   </p>
                 </div>
 

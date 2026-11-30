@@ -55,11 +55,8 @@ interface PatientDoctorChatProps {
 }
 
 const QUICK_TEMPLATES = [
-  'Hola, hemos recibido tu consulta. El equipo médico está evaluando tu receta.',
-  'Estimado paciente, por favor envíanos una foto clara y nítida de la caja de tu medicación.',
-  'Tu solicitud de receta ha sido APROBADA. Puedes descargar el comprobante desde la plataforma.',
-  'Recordá que para la renovación de recetas crónicas debes tener una consulta registrada en los últimos 6 meses.',
-  'El médico auditor requiere aclarar la dosis indicada en tu solicitud anterior.'
+  'Hola. Nuestra plataforma NO EMITE RECETAS DE PSICOFÁRMACOS (recetas rosas, archivadas, listas de psicotrópicos), opioides, morfina o derivados, ni medicamentos de uso clínico crítico controlado, uso restringido o trámites de excepción. Esperamos serte útil para otro tipo de solicitud de renovación de medicación.',
+  'Hola, para solicitar la receta, cliquea en: INICIAR SOLICITUD, → SIGUIENTE PASO, y podrás cargar de forma manual la medicación solicitada o enviar una foto. De esta manera el profesional médico podrá evaluar tu pedido de renovación.'
 ];
 
 const CHAT_EMOJIS = ['😊', '👍', '❤️', '🙏', '✅', '👋', '😂', '😷', '📎', '🎉'];
