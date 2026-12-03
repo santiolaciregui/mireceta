@@ -64,7 +64,22 @@ test('historical family requests are attributed to the collaborator who attached
   assert.equal(legacy.doctor, doctor);
 
   const homonyms = createSettlementRoster([doctor, user('p1', 'Ana', 'García', 'paciente')]);
-  assert.equal(homonyms.attribute(order({ issuedByDoctorName: 'Ana García' })).doctor, undefined);
+  assert.equal(homonyms.attribute(order({ issuedByDoctorName: 'Ana García' })).doctor, doctor);
+  assert.equal(homonyms.attribute(order({ auditLog: [entry('Emitida', 'Ana García')] })).doctor, undefined);
+});
+
+test('uses the recorded collaborator role to distinguish a patient namesake', () => {
+  const collaborator = user('c1', 'Mirta', 'Bineder', 'colaborador');
+  const patient = user('p1', 'Mirta', 'Bineder', 'paciente');
+  const historicalOrder = order({
+    status: 'Emitida',
+    auditLog: [{ action: 'Receta adjuntada', user: 'mirta bineder (colaborador)', timestamp: '' }],
+  });
+  const roster = createSettlementRoster([patient, collaborator]);
+  assert.equal(roster.attribute(historicalOrder).collaborator, collaborator);
+
+  const ambiguous = createSettlementRoster([patient, collaborator, { ...collaborator, id: 'c2' }]);
+  assert.equal(ambiguous.attribute(historicalOrder).collaborator, undefined);
 });
 
 test('attachment takes precedence over closure and later edits never transfer attribution', () => {

@@ -89,7 +89,6 @@ export default function SettlementMetricsView({
   });
 
   // Professional / Collaborator filter
-  // Value can be: 'all', 'doctors_only', 'collaborators_only', or a specific user ID
   const [selectedProfessional, setSelectedProfessional] = useState<string>('all');
 
   // Status and OS filters
@@ -281,6 +280,7 @@ if (onUpdateUser) {
 
       if (selectedProfessional === 'doctors_only' && !doctor) return false;
       if (selectedProfessional === 'collaborators_only' && !collaborator) return false;
+      if (selectedProfessional === 'unattributed' && (doctor || collaborator)) return false;
       if (selectedProfessional.startsWith('doc:') && selectedProfessional !== `doc:${doctor?.id}`) return false;
       if (selectedProfessional.startsWith('colab:') && selectedProfessional !== `colab:${collaborator?.id}`) return false;
 
@@ -414,9 +414,14 @@ if (onUpdateUser) {
       };
     });
 
+    const attributionCounts = { collaboratorOnly: 0, doctorOnly: 0, both: 0, unattributed: 0 };
     // Populate stats from filtered orders
     filteredOrders.forEach((order) => {
       const { collaborator, doctor, collaboratorName } = attribution.get(order)!;
+      const attributionGroup = collaborator
+        ? (doctor ? 'both' : 'collaboratorOnly')
+        : (doctor ? 'doctorOnly' : 'unattributed');
+      attributionCounts[attributionGroup] += 1;
       const isEmitted = order.status === 'Emitida' || order.status === 'Enviada';
       const isInProcess = order.status === 'En revisión' || order.status === 'Aprobada' || order.status === 'Solicita más información';
       const isRejected = order.status === 'Rechazada';
@@ -489,6 +494,7 @@ if (onUpdateUser) {
 
     return {
       totalGenerated,
+      attributionCounts,
       emittedCount,
       inRevisionCount,
       pendingCount,
@@ -786,6 +792,7 @@ if (onUpdateUser) {
               <optgroup label="Grupos">
                 <option value="doctors_only">Solo Médicos</option>
                 <option value="collaborators_only">Solo Colaboradores</option>
+                <option value="unattributed">Sin profesional registrado</option>
               </optgroup>
               {doctorsList.length > 0 && (
                 <optgroup label="Médicos">
@@ -922,7 +929,7 @@ if (onUpdateUser) {
           {/* Card 1: Total Generadas */}
           <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
             <div className="flex items-start justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Recetas Generadas</span>
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Solicitudes</span>
               <div className="h-8 w-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
                 <FileText className="h-4 w-4" />
               </div>
@@ -1000,9 +1007,25 @@ if (onUpdateUser) {
           </div>
         </div>
 
-        {/* ---------------------------------------------------- */}
-        {/* TAB 1: OVERVIEW & INSIGHTS                           */}
-        {/* ---------------------------------------------------- */}
+        {selectedProfessional === 'all' && metrics.totalGenerated > 0 && (
+          <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-700">
+            <span>Solo colaborador <strong>{metrics.attributionCounts.collaboratorOnly}</strong></span>
+            <span>Solo médico <strong>{metrics.attributionCounts.doctorOnly}</strong></span>
+            <span>Médico y colaborador <strong>{metrics.attributionCounts.both}</strong></span>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedProfessional('unattributed');
+                setActiveTab('orders');
+              }}
+              className="font-semibold text-blue-700 hover:underline"
+            >
+              Sin profesional registrado {metrics.attributionCounts.unattributed}
+            </button>
+          </div>
+        )}
+
+        {/* TAB 1: OVERVIEW & INSIGHTS */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
