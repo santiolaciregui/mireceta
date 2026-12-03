@@ -96,6 +96,7 @@ export default function AuditLogView({ orders }: AuditLogViewProps) {
         order.auditLog.forEach((log) => {
           list.push({
             ...log,
+            user: log.user === 'Paciente (Autogestión)' ? 'Paciente' : log.user,
             orderId: order.id,
             orderStatus: order.status,
             patientFullName,
@@ -111,7 +112,7 @@ export default function AuditLogView({ orders }: AuditLogViewProps) {
         // Fallback: If an order has no audit entries yet, include its creation as baseline
         list.push({
           action: 'Creada',
-          user: order.createdByOperatorName || 'Paciente (Autogestión)',
+          user: order.createdByOperatorName || 'Origen sin registrar',
           timestamp: order.createdAt || new Date().toISOString(),
           notes: `Solicitud #${order.id} registrada en el sistema`,
           orderId: order.id,
@@ -707,7 +708,7 @@ export default function AuditLogView({ orders }: AuditLogViewProps) {
                 <option value="medicos">Médicos</option>
                 <option value="colaboradores">Colaboradores</option>
                 <option value="admin">Administradores</option>
-                <option value="paciente">Paciente / Autogestión</option>
+                <option value="paciente">Pacientes</option>
               </select>
             </div>
           </div>

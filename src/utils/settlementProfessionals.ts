@@ -1,7 +1,5 @@
 import type { MedicalOrder, SystemUser } from '../types';
 
-const patientSelf = 'Paciente (Autogestión)';
-
 export function professionalName(user: Pick<SystemUser, 'name' | 'lastName'>) {
   return `${user.name} ${user.lastName}`.trim();
 }
@@ -24,7 +22,7 @@ export function createSettlementRoster(users: SystemUser[]) {
 
   function resolve(role: 'medico' | 'colaborador', id?: string, name?: string) {
     const user = id ? byId.get(id) : name ? byName.get(normalizeName(name)) : undefined;
-    return user?.role === role && user.status === 'Activo' ? user : undefined;
+    return user?.role === role ? user : undefined;
   }
 
   function attribute(order: MedicalOrder) {
@@ -38,10 +36,6 @@ export function createSettlementRoster(users: SystemUser[]) {
       collaboratorAction.actorId,
       collaboratorAction.user.replace(/\s+\(colaborador\)$/i, ''),
     );
-
-    const creator = auditLog.find(entry => entry.action === 'Creada')?.user;
-    const patientManaged = !collaboratorAction && !order.createdByOperatorId && !order.createdByOperatorName &&
-      (creator === patientSelf || creator?.startsWith('Titular ') === true);
 
     let doctor = resolve('medico', order.issuedByDoctorId, order.issuedByDoctorName);
     if (!order.issuedByDoctorId && !order.issuedByDoctorName) {
@@ -58,8 +52,7 @@ export function createSettlementRoster(users: SystemUser[]) {
     return {
       collaborator,
       doctor,
-      patientManaged,
-      collaboratorName: collaborator ? professionalName(collaborator) : patientManaged ? patientSelf : 'Sin colaborador asignado',
+      collaboratorName: collaborator ? professionalName(collaborator) : 'Sin colaborador registrado',
       doctorName: doctor ? professionalName(doctor) : 'Sin médico asignado',
     };
   }

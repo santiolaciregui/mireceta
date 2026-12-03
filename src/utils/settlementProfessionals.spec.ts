@@ -11,12 +11,11 @@ function order(fields: Partial<MedicalOrder>): MedicalOrder {
   return { id: 'order', ...fields } as MedicalOrder;
 }
 
-test('settlement recognizes only active users with the correct role', () => {
+test('settlement validates roles and retains historical attribution for inactive collaborators', () => {
   const doctor = user('d1', 'Ana', 'García', 'medico');
   const collaborator = user('c1', 'Luis', 'Pérez', 'colaborador');
-  const roster = createSettlementRoster([
-    doctor, collaborator, user('c2', 'Inés', 'Pérez', 'colaborador', 'Inactivo'),
-  ]);
+  const inactive = user('c2', 'Inés', 'Pérez', 'colaborador', 'Inactivo');
+  const roster = createSettlementRoster([doctor, collaborator, inactive]);
   assert.deepEqual(roster.doctors, [doctor]);
   assert.deepEqual(roster.collaborators, [collaborator]);
 
@@ -32,8 +31,7 @@ test('settlement recognizes only active users with the correct role', () => {
     auditLog: [{ action: 'Receta adjuntada', user: 'Luis Pérez (colaborador)', actorId: 'c2', timestamp: '' }],
   }));
   assert.equal(invalid.doctor, undefined);
-  assert.equal(invalid.collaborator, undefined);
-  assert.equal(invalid.patientManaged, false);
+  assert.equal(invalid.collaborator, inactive);
 });
 
 test('historical family requests are attributed to the collaborator who attached the recipe', () => {
@@ -49,13 +47,12 @@ test('historical family requests are attributed to the collaborator who attached
       entry('Receta adjuntada', 'Luis Pérez (colaborador)'),
     ],
   }));
-  assert.equal(family.patientManaged, false);
   assert.equal(family.collaborator, collaborator);
   assert.equal(family.doctor, undefined);
 
-  const selfService = roster.attribute(order({ auditLog: [entry('Creada', 'Titular Persona (Hijo/a)')] }));
-  assert.equal(selfService.patientManaged, true);
-  assert.equal(roster.attribute(order({})).patientManaged, false);
+  const pending = roster.attribute(order({ auditLog: [entry('Creada', 'Titular Persona (Hijo/a)')] }));
+  assert.equal(pending.collaborator, undefined);
+  assert.equal(pending.collaboratorName, 'Sin colaborador registrado');
 
   const legacy = roster.attribute(order({
     auditLog: [

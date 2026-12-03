@@ -89,7 +89,7 @@ export default function SettlementMetricsView({
   });
 
   // Professional / Collaborator filter
-  // Value can be: 'all', 'doctors_only', 'collaborators_only', 'patient_self', or a specific user ID
+  // Value can be: 'all', 'doctors_only', 'collaborators_only', or a specific user ID
   const [selectedProfessional, setSelectedProfessional] = useState<string>('all');
 
   // Status and OS filters
@@ -236,7 +236,6 @@ if (onUpdateUser) {
   };
 
   const roster = useMemo(() => createSettlementRoster(users), [users]);
-  const { doctors: doctorsList, collaborators: collaboratorsList } = roster;
   const attribution = useMemo(
     () => new Map(orders.map(order => [order, roster.attribute(order)] as const)),
     [orders, roster],
@@ -247,6 +246,17 @@ if (onUpdateUser) {
     }
     return orders;
   }, [orders, currentUser, attribution]);
+
+  const { doctorsList, collaboratorsList } = useMemo(() => {
+    const doctors = new Map(roster.doctors.map(user => [user.id, user]));
+    const collaborators = new Map(roster.collaborators.map(user => [user.id, user]));
+    for (const order of effectiveOrders) {
+      const { doctor, collaborator } = attribution.get(order)!;
+      if (doctor) doctors.set(doctor.id, doctor);
+      if (collaborator) collaborators.set(collaborator.id, collaborator);
+    }
+    return { doctorsList: [...doctors.values()], collaboratorsList: [...collaborators.values()] };
+  }, [roster, effectiveOrders, attribution]);
 
   // Unique Obras Sociales in orders
   const obrasSocialesList = useMemo(() => {
@@ -267,11 +277,10 @@ if (onUpdateUser) {
       }
 
       // 2. Professional Filter
-      const { doctor, collaborator, patientManaged, doctorName, collaboratorName } = attribution.get(order)!;
+      const { doctor, collaborator, doctorName, collaboratorName } = attribution.get(order)!;
 
       if (selectedProfessional === 'doctors_only' && !doctor) return false;
       if (selectedProfessional === 'collaborators_only' && !collaborator) return false;
-      if (selectedProfessional === 'patient_self' && !patientManaged) return false;
       if (selectedProfessional.startsWith('doc:') && selectedProfessional !== `doc:${doctor?.id}`) return false;
       if (selectedProfessional.startsWith('colab:') && selectedProfessional !== `colab:${collaborator?.id}`) return false;
 
@@ -777,7 +786,6 @@ if (onUpdateUser) {
               <optgroup label="Grupos">
                 <option value="doctors_only">Solo Médicos</option>
                 <option value="collaborators_only">Solo Colaboradores</option>
-                <option value="patient_self">Autogestión sin colaborador</option>
               </optgroup>
               {doctorsList.length > 0 && (
                 <optgroup label="Médicos">

@@ -171,6 +171,17 @@ export class OrderService {
     delete orderData.firstRequestBenefit;
     delete orderData.checkoutEverStarted;
     delete orderData.promotionConfirmation;
+    // Prescription metadata belongs to the staff workflow after request creation.
+    delete orderData.recipeFiles;
+    delete orderData.recipePdfUrl;
+    delete orderData.recipePdfName;
+    delete orderData.issuedByDoctorId;
+    delete orderData.issuedByDoctorName;
+    delete orderData.createdByOperatorId;
+    delete orderData.createdByOperatorName;
+    if (orderData.status === 'Emitida' || orderData.status === 'Enviada') {
+      throw new Error('La receta se emite después de crear la solicitud.');
+    }
     if (currentUser?.role === 'admin') {
       throw new Error('Los administradores no tienen permiso para crear solicitudes, solo pueden visualizarlas.');
     }
@@ -260,7 +271,7 @@ export class OrderService {
           addAuditLogEntry(
             existingOrder,
             'Método de pago actualizado',
-            'Paciente (Autogestión)',
+            'Paciente',
             'El intento de Mercado Pago fue reemplazado por una transferencia bancaria con comprobante adjunto. Pendiente de validación.'
           );
 
@@ -285,7 +296,7 @@ export class OrderService {
     }
 
     if (currentUser?.role === 'paciente') {
-      if (orderData.paymentMethod && !['mp', 'transfer'].includes(orderData.paymentMethod)) throw new Error('Método de pago no disponible para autogestión.');
+      if (orderData.paymentMethod && !['mp', 'transfer'].includes(orderData.paymentMethod)) throw new Error('Método de pago no disponible para pacientes.');
       orderData.paymentStatus = 'pending';
       orderData.status = 'Pendiente';
     }
@@ -418,7 +429,7 @@ export class OrderService {
       medicationPhotoName: medicationPhotos.length > 0 ? medicationPhotos[0].name : null
     };
 
-    let creatorName = 'Paciente (Autogestión)';
+    let creatorName = 'Paciente';
     let auditLogCreationDetails = `Solicitud de renovación ingresada para paciente ${newOrder.patientName} ${newOrder.patientLastName}`;
 
     if (newOrder.isForDependent) {
@@ -469,7 +480,7 @@ export class OrderService {
         addAuditLogEntry(
           newOrder,
           'Paso de pago alcanzado',
-          'Paciente (Autogestión)',
+          'Paciente',
           'La solicitud completó los datos clínicos y llegó al paso de pago, pero todavía no se inició ningún medio de pago.'
         );
       }
@@ -537,6 +548,11 @@ export class OrderService {
   async updateOrder(id: string, updateData: any, currentUser: any) {
     delete updateData.firstRequestBenefit;
     delete updateData.checkoutEverStarted;
+    const writesPrescription = Array.isArray(updateData.recipeFiles) || Boolean(updateData.recipePdfUrl);
+    const issuesPrescription = updateData.status === 'Emitida' || updateData.status === 'Enviada';
+    if ((writesPrescription || issuesPrescription) && currentUser?.role !== 'medico' && currentUser?.role !== 'colaborador') {
+      throw new Error('Solo médicos y colaboradores pueden cargar o emitir recetas.');
+    }
     const order: any = await this.orderRepo.findById(id);
     if (!order) throw new Error('Pedido no encontrado.');
     const analyticsPreviousPaymentStatus = order.paymentStatus;
@@ -561,7 +577,7 @@ export class OrderService {
           }
         }
 
-        addAuditLogEntry(order, 'Cancelada por paciente', 'Paciente (Autogestión)', 'El paciente canceló la solicitud antes de su aprobación.');
+        addAuditLogEntry(order, 'Cancelada por paciente', 'Paciente', 'El paciente canceló la solicitud antes de su aprobación.');
 
         await auditLogService.log({
           tenantId: order.tenantId || 'TEN-0001',
@@ -640,10 +656,7 @@ export class OrderService {
     // 3. Medic & Collaborator modifications
     const operatorName = `${currentUser.name} ${currentUser.lastName} (${currentUser.role})`;
     const wasAlreadyIssued = order.status === 'Emitida' || order.status === 'Enviada';
-    const isFileUpdated = Boolean(
-      Array.isArray(updateData.recipeFiles)
-      || (updateData.recipePdfUrl && updateData.recipePdfUrl !== order.recipePdfUrl)
-    );
+    const isFileUpdated = writesPrescription && (Array.isArray(updateData.recipeFiles) || updateData.recipePdfUrl !== order.recipePdfUrl);
 
     if (updateData.status && updateData.status !== order.status) {
       const isBeingRejected = updateData.status === 'Rechazada';
@@ -781,8 +794,9 @@ export class OrderService {
     }
 
     if (updateData.doctorNotes) order.doctorNotes = updateData.doctorNotes;
-    if (Array.isArray(updateData.recipeFiles) || updateData.recipePdfUrl) {
+    if (writesPrescription) {
       const oldRecipeFiles = getOrderRecipeFiles(order);
+      const isReplacingRecipe = oldRecipeFiles.length > 0 || Boolean(order.recipePdfUrl);
       const isElectronicRecipe = !Array.isArray(updateData.recipeFiles)
         && (updateData.recipePdfUrl === 'PAMI' || updateData.recipePdfUrl === 'IOMA');
 
@@ -823,8 +837,8 @@ export class OrderService {
       const recipeNames = isElectronicRecipe
         ? [order.recipePdfName]
         : getOrderRecipeFiles(order).map((file) => file.name);
-      const logAction = wasAlreadyIssued ? 'Receta modificada' : 'Receta adjuntada';
-      const logDetails = wasAlreadyIssued
+      const logAction = isReplacingRecipe ? 'Receta modificada' : 'Receta adjuntada';
+      const logDetails = isReplacingRecipe
         ? `Se modificaron ${recipeNames.length} archivos adjuntos: ${recipeNames.join(', ')}. El enlace público principal se mantiene idéntico.`
         : `Se adjuntaron ${recipeNames.length} documentos: ${recipeNames.join(', ')}`;
 
@@ -833,7 +847,7 @@ export class OrderService {
       await auditLogService.log({
         tenantId: order.tenantId || 'TEN-0001',
         currentUser,
-        action: wasAlreadyIssued ? 'ORDER_PDF_UPDATE' : 'ORDER_PDF_ATTACH',
+        action: isReplacingRecipe ? 'ORDER_PDF_UPDATE' : 'ORDER_PDF_ATTACH',
         entity: 'Order',
         entityId: id,
         details: `${logAction}: ${recipeNames.join(', ')}`
