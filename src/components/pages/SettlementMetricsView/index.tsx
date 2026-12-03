@@ -348,7 +348,7 @@ if (onUpdateUser) {
         userId: string;
         rate: number;
         isCustomRate: boolean;
-        totalCreated: number;
+        totalHandled: number;
         emittedCount: number;
         inProcessCount: number;
         rejectedCount: number;
@@ -363,7 +363,7 @@ if (onUpdateUser) {
         userId: collaborator.id,
         rate: hasCustom ? collaborator.rate! : collaboratorRate,
         isCustomRate: hasCustom,
-        totalCreated: 0,
+        totalHandled: 0,
         emittedCount: 0,
         inProcessCount: 0,
         rejectedCount: 0,
@@ -415,7 +415,7 @@ if (onUpdateUser) {
 
       if (collaborator) {
         const cStat = collaboratorStatsMap[collaborator.id];
-        cStat.totalCreated += 1;
+        cStat.totalHandled += 1;
         if (isEmitted) cStat.emittedCount += 1;
         if (isInProcess) cStat.inProcessCount += 1;
         if (isRejected) cStat.rejectedCount += 1;
@@ -435,7 +435,7 @@ if (onUpdateUser) {
 
     // Compute payouts based on exact person rates
     Object.values(collaboratorStatsMap).forEach((c) => {
-      const units = settlementBasis === 'emitted' ? c.emittedCount : c.totalCreated;
+      const units = settlementBasis === 'emitted' ? c.emittedCount : c.totalHandled;
       c.payout = units * c.rate;
       totalCollaboratorPayout += c.payout;
     });
@@ -491,7 +491,7 @@ if (onUpdateUser) {
       totalCollaboratorPayout,
       totalDoctorPayout,
       totalSettlement: totalCollaboratorPayout + totalDoctorPayout,
-      collaboratorStats: Object.values(collaboratorStatsMap).sort((a, b) => b.totalCreated - a.totalCreated),
+      collaboratorStats: Object.values(collaboratorStatsMap).sort((a, b) => b.totalHandled - a.totalHandled),
       doctorStats: Object.values(doctorStatsMap).sort((a, b) => b.totalEmitted - a.totalEmitted),
       osDistribution,
       topMedications,
@@ -512,7 +512,7 @@ if (onUpdateUser) {
       'DNI',
       'Obra Social',
       'Medicamento',
-      'Colaborador / Creador',
+      'Colaborador que tramitó',
       'Medico Evaluador',
       'Estado Receta',
       'Estado de Pago',
@@ -660,7 +660,7 @@ if (onUpdateUser) {
                   className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 shadow-xs focus:ring-2 focus:ring-blue-500 outline-none"
                 >
                   <option value="emitted">Solo Emitidas</option>
-                  <option value="all">Todas las Creadas</option>
+                  <option value="all">Todas las Tramitadas</option>
                 </select>
               </div>
 
@@ -777,7 +777,7 @@ if (onUpdateUser) {
               <optgroup label="Grupos">
                 <option value="doctors_only">Solo Médicos</option>
                 <option value="collaborators_only">Solo Colaboradores</option>
-                <option value="patient_self">Autogestión Pacientes</option>
+                <option value="patient_self">Autogestión sin colaborador</option>
               </optgroup>
               {doctorsList.length > 0 && (
                 <optgroup label="Médicos">
@@ -1136,7 +1136,7 @@ if (onUpdateUser) {
                       <div>
                         <p className="font-bold text-slate-800">{c.name}</p>
                         <p className="text-[11px] text-slate-500">
-                          {c.totalCreated} cargadas • <span className="text-emerald-600 font-bold">{c.emittedCount} emitidas</span>
+                          {c.totalHandled} tramitadas • <span className="text-emerald-600 font-bold">{c.emittedCount} emitidas</span>
                         </p>
                       </div>
                       <div className="text-right">
@@ -1202,7 +1202,7 @@ if (onUpdateUser) {
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Tarifa aplicada: <strong>${collaboratorRate} ARS</strong> por receta{' '}
-                    {settlementBasis === 'emitted' ? 'emitida/aprobada' : 'creada'}.
+                    {settlementBasis === 'emitted' ? 'emitida o enviada' : 'tramitada'}.
                   </p>
                 </div>
 
@@ -1220,7 +1220,7 @@ if (onUpdateUser) {
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-500 uppercase tracking-wider font-bold text-[10px] bg-slate-50/60">
                       <th className="py-3 px-4 rounded-l-xl">Colaborador</th>
-                      <th className="py-3 px-3 text-center">Cargadas</th>
+                      <th className="py-3 px-3 text-center">Tramitadas</th>
                       <th className="py-3 px-3 text-center">Emitidas</th>
                       <th className="py-3 px-3 text-center">En Trámite</th>
                       <th className="py-3 px-3 text-center">Rechazadas</th>
@@ -1232,7 +1232,7 @@ if (onUpdateUser) {
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium">
                     {metrics.collaboratorStats.map((c) => {
-                      const eff = c.totalCreated > 0 ? Math.round((c.emittedCount / c.totalCreated) * 100) : 0;
+                      const eff = c.totalHandled > 0 ? Math.round((c.emittedCount / c.totalHandled) * 100) : 0;
                       return (
                         <tr key={c.userId} className="hover:bg-slate-50/80 transition-colors">
                           <td className="py-3.5 px-4">
@@ -1246,7 +1246,7 @@ if (onUpdateUser) {
                               </div>
                             </div>
                           </td>
-                          <td className="py-3.5 px-3 text-center font-bold text-slate-800">{c.totalCreated}</td>
+                          <td className="py-3.5 px-3 text-center font-bold text-slate-800">{c.totalHandled}</td>
                           <td className="py-3.5 px-3 text-center font-bold text-emerald-600">{c.emittedCount}</td>
                           <td className="py-3.5 px-3 text-center font-bold text-amber-600">{c.inProcessCount}</td>
                           <td className="py-3.5 px-3 text-center font-bold text-rose-600">{c.rejectedCount}</td>
@@ -1706,14 +1706,14 @@ if (onUpdateUser) {
               1. Liquidación a Colaboradores y Operadores
             </h2>
             <span className="text-[10px] text-slate-500">
-              Base: {settlementBasis === 'emitted' ? 'Solo recetas emitidas' : 'Todas las creadas'} • Tarifa base: ${collaboratorRate}
+              Base: {settlementBasis === 'emitted' ? 'Solo recetas emitidas' : 'Todas las tramitadas'} • Tarifa base: ${collaboratorRate}
             </span>
           </div>
           <table className="w-full text-left text-[10px] border border-slate-300 border-collapse">
             <thead>
               <tr className="bg-slate-100 border-b border-slate-300 font-bold text-slate-700">
                 <th className="py-1 px-2 border-r border-slate-200">Colaborador / Operador</th>
-                <th className="py-1 px-2 text-center border-r border-slate-200">Cargadas</th>
+                <th className="py-1 px-2 text-center border-r border-slate-200">Tramitadas</th>
                 <th className="py-1 px-2 text-center border-r border-slate-200">Emitidas</th>
                 <th className="py-1 px-2 text-center border-r border-slate-200">En Trámite</th>
                 <th className="py-1 px-2 text-center border-r border-slate-200">Rechazadas</th>
@@ -1725,7 +1725,7 @@ if (onUpdateUser) {
               {metrics.collaboratorStats.map((c) => (
                 <tr key={c.userId} className="border-b border-slate-200">
                   <td className="py-1 px-2 font-bold text-slate-900 border-r border-slate-200">{c.name}</td>
-                  <td className="py-1 px-2 text-center border-r border-slate-200">{c.totalCreated}</td>
+                  <td className="py-1 px-2 text-center border-r border-slate-200">{c.totalHandled}</td>
                   <td className="py-1 px-2 text-center font-bold text-slate-900 border-r border-slate-200">{c.emittedCount}</td>
                   <td className="py-1 px-2 text-center border-r border-slate-200">{c.inProcessCount}</td>
                   <td className="py-1 px-2 text-center border-r border-slate-200">{c.rejectedCount}</td>
@@ -1743,7 +1743,7 @@ if (onUpdateUser) {
               <tr className="bg-slate-100 font-black border-t-2 border-slate-400 text-slate-900">
                 <td className="py-1.5 px-2 border-r border-slate-300">TOTALES COLABORADORES</td>
                 <td className="py-1.5 px-2 text-center border-r border-slate-300">
-                  {metrics.collaboratorStats.reduce((acc, c) => acc + c.totalCreated, 0)}
+                  {metrics.collaboratorStats.reduce((acc, c) => acc + c.totalHandled, 0)}
                 </td>
                 <td className="py-1.5 px-2 text-center border-r border-slate-300">
                   {metrics.collaboratorStats.reduce((acc, c) => acc + c.emittedCount, 0)}

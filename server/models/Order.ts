@@ -13,6 +13,7 @@ export interface IMedicationItem {
 }
 
 export interface IAuditLogEntry {
+  actorId?: string;
   action: string;
   user: string;
   timestamp: string;
@@ -130,6 +131,7 @@ const medicationItemSchema = new Schema<IMedicationItem>({
 }, { _id: false });
 
 const auditLogEntrySchema = new Schema<IAuditLogEntry>({
+  actorId: { type: String },
   action: { type: String, required: true },
   user: { type: String, required: true },
   timestamp: { type: String, required: true },

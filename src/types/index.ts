@@ -44,6 +44,7 @@ export interface RecipeFile {
 }
 
 export interface AuditLogEntry {
+  actorId?: string;
   action: string;      // e.g., 'Creada', 'Inició revisión', 'Solicitó más información', 'Aprobada', 'Rechazada', 'Emitida', 'Enviada', 'Devolución de pago'
   user: string;        // e.g., 'Operador Juan Perez', 'Dr. Gómez', 'Paciente (Autogestión)'
   timestamp: string;   // ISO String

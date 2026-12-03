@@ -7,7 +7,8 @@ export function addAuditLogEntry(
   order: Partial<IMedicalOrder> & { auditLog?: IAuditLogEntry[] },
   action: string,
   user: string,
-  notes?: string
+  notes?: string,
+  actorId?: string
 ): void {
   if (!order.auditLog) {
     order.auditLog = [];
@@ -15,6 +16,7 @@ export function addAuditLogEntry(
   order.auditLog.push({
     action,
     user,
+    ...(actorId ? { actorId } : {}),
     timestamp: new Date().toISOString(),
     notes
   });

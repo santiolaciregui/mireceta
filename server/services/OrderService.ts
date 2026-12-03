@@ -658,7 +658,7 @@ export class OrderService {
         }
       }
 
-      addAuditLogEntry(order, `Cambio de estado: ${updateData.status}`, operatorName, updateData.doctorNotes);
+      addAuditLogEntry(order, `Cambio de estado: ${updateData.status}`, operatorName, updateData.doctorNotes, currentUser.id);
       order.status = updateData.status;
 
       if (currentUser?.role === 'medico' && (updateData.status === 'Emitida' || updateData.status === 'Enviada' || updateData.status === 'Aprobada')) {
@@ -828,7 +828,7 @@ export class OrderService {
         ? `Se modificaron ${recipeNames.length} archivos adjuntos: ${recipeNames.join(', ')}. El enlace público principal se mantiene idéntico.`
         : `Se adjuntaron ${recipeNames.length} documentos: ${recipeNames.join(', ')}`;
 
-      addAuditLogEntry(order, logAction, operatorName, logDetails);
+      addAuditLogEntry(order, logAction, operatorName, logDetails, currentUser.id);
 
       await auditLogService.log({
         tenantId: order.tenantId || 'TEN-0001',

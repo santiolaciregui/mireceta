@@ -28,23 +28,29 @@ export function createSettlementRoster(users: SystemUser[]) {
   }
 
   function attribute(order: MedicalOrder) {
-    const creator = order.auditLog?.find(entry => entry.action === 'Creada')?.user;
-    const patientManaged = !order.createdByOperatorId && !order.createdByOperatorName &&
-      (!creator || creator === patientSelf || creator.startsWith('Titular '));
-    const collaborator = patientManaged ? undefined : resolve(
+    const auditLog = order.auditLog ?? [];
+    const collaboratorActions = auditLog.filter(entry => /\s+\(colaborador\)$/i.test(entry.user));
+    // An attachment identifies who loaded the recipe. A final status covers workflows without one.
+    const collaboratorAction = collaboratorActions.find(entry => /^Receta adjuntada$/i.test(entry.action))
+      ?? collaboratorActions.find(entry => /^(?:Cambio de estado: )?(?:Emitida|Enviada)$/i.test(entry.action));
+    const collaborator = collaboratorAction && resolve(
       'colaborador',
-      order.createdByOperatorId,
-      order.createdByOperatorName || creator?.replace(/^Colaborador\s+/i, ''),
+      collaboratorAction.actorId,
+      collaboratorAction.user.replace(/\s+\(colaborador\)$/i, ''),
     );
+
+    const creator = auditLog.find(entry => entry.action === 'Creada')?.user;
+    const patientManaged = !collaboratorAction && !order.createdByOperatorId && !order.createdByOperatorName &&
+      (creator === patientSelf || creator?.startsWith('Titular ') === true);
 
     let doctor = resolve('medico', order.issuedByDoctorId, order.issuedByDoctorName);
     if (!order.issuedByDoctorId && !order.issuedByDoctorName) {
       // The physician mentioned in the last consultation may differ from the issuer.
-      for (const entry of order.auditLog ?? []) {
+      for (const entry of auditLog) {
         if (!entry.user || !/^(?:(?:Cambio de estado: )?(?:Emitida|Enviada|Aprobada)|Receta adjuntada)$/i.test(entry.action)) continue;
         const actor = entry.user.match(/^(.*?)\s+\(([^()]+)\)$/);
         if (actor && !/^m[eé]dico$/i.test(actor[2])) continue;
-        const matched = resolve('medico', undefined, actor?.[1] ?? entry.user);
+        const matched = resolve('medico', entry.actorId, actor?.[1] ?? entry.user);
         if (matched) doctor = matched;
       }
     }
