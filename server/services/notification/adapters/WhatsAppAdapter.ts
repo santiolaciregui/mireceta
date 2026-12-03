@@ -6,14 +6,10 @@ import {
   TestConnectionResult
 } from './NotificationAdapter.js';
 import { formatWhatsAppPhone } from '../../../utils/formatters.js';
-import { renderMetaTemplate, unavailableTemplateText, type MetaTemplate, type SentTemplate } from '../WhatsAppMessageText.js';
-
-const TEMPLATE_LOOKUP_TIMEOUT_MS = 3000;
 
 export interface WhatsAppConfig {
   phoneNumberId: string;
   accessToken: string;
-  businessAccountId?: string;
   defaultCountryCode?: string;
   doctorInquiryTemplateCode?: string;
   templateLanguage?: string;
@@ -39,8 +35,6 @@ export class WhatsAppAdapter implements NotificationAdapter {
       process.env.META_ACCESS_TOKEN ||
       ''
     ).trim();
-
-    const businessAccountId = String(config.businessAccountId || process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || '').trim();
 
     const defaultCountryCode = config.defaultCountryCode
       ? String(config.defaultCountryCode)
@@ -69,7 +63,6 @@ export class WhatsAppAdapter implements NotificationAdapter {
     return {
       phoneNumberId,
       accessToken,
-      businessAccountId,
       defaultCountryCode,
       doctorInquiryTemplateCode,
       templateLanguage,
@@ -81,31 +74,6 @@ export class WhatsAppAdapter implements NotificationAdapter {
 
   public formatPhoneNumber(phone: string, defaultCountryCode: string = '54'): string {
     return formatWhatsAppPhone(phone, defaultCountryCode);
-  }
-
-  // US-017: Match the final accepted template and language, including retry outcomes.
-  private async getSentTemplateText(config: WhatsAppConfig, sent: SentTemplate): Promise<string> {
-    const unavailable = unavailableTemplateText(sent);
-    if (!config.businessAccountId) return unavailable;
-    try {
-      const url = new URL(`https://graph.facebook.com/${config.apiVersion || 'v21.0'}/${encodeURIComponent(config.businessAccountId)}/message_templates`);
-      url.searchParams.set('name', sent.name);
-      url.searchParams.set('fields', 'name,language,components');
-      url.searchParams.set('limit', '100');
-      const response = await fetch(url.toString(), {
-        headers: { Authorization: `Bearer ${config.accessToken}` },
-        signal: AbortSignal.timeout(TEMPLATE_LOOKUP_TIMEOUT_MS),
-      });
-      if (!response.ok) return unavailable;
-      const data = await response.json() as { data?: MetaTemplate[] };
-      const template = Array.isArray(data.data)
-        ? data.data.find(item => item.name === sent.name && item.language === sent.language.code)
-        : undefined;
-      return template ? renderMetaTemplate(template, sent) ?? unavailable : unavailable;
-    } catch {
-      console.warn('[WhatsAppAdapter] Unable to read the accepted Meta template for the conversation snapshot.');
-      return unavailable;
-    }
   }
 
   public async send(
@@ -288,9 +256,7 @@ export class WhatsAppAdapter implements NotificationAdapter {
       return {
         success: true,
         messageId,
-        messageText: bodyPayload.type === 'template'
-          ? await this.getSentTemplateText(waConfig, bodyPayload.template)
-          : bodyPayload.text.body,
+        messageText: payload.body,
         details: responseData
       };
     } catch (error: unknown) {

@@ -60,7 +60,6 @@ export default function NotificationConfigPanel() {
 
   const [waEnabled, setWaEnabled] = useState(true);
   const [waPhoneNumberId, setWaPhoneNumberId] = useState('');
-  const [waBusinessAccountId, setWaBusinessAccountId] = useState('');
   const [waAccessToken, setWaAccessToken] = useState('');
   const [waCountryCode, setWaCountryCode] = useState('54');
   const [waDoctorInquiryTemplateCode, setWaDoctorInquiryTemplateCode] = useState('');
@@ -126,7 +125,6 @@ export default function NotificationConfigPanel() {
         if (waConf) {
           setWaEnabled(waConf.isEnabled);
           setWaPhoneNumberId(waConf.credentials.phoneNumberId || '');
-          setWaBusinessAccountId(waConf.credentials.businessAccountId || '');
           setWaAccessToken(waConf.credentials.accessToken || '');
           setWaCountryCode(waConf.credentials.defaultCountryCode || '54');
           setWaDoctorInquiryTemplateCode(waConf.credentials.doctorInquiryTemplateCode || 'primer_mensaje');
@@ -261,7 +259,6 @@ export default function NotificationConfigPanel() {
           isEnabled: waEnabled,
           credentials: {
             phoneNumberId: waPhoneNumberId.trim(),
-            businessAccountId: waBusinessAccountId.trim(),
             accessToken: waAccessToken.trim(),
             defaultCountryCode: waCountryCode.trim(),
             doctorInquiryTemplateCode: waDoctorInquiryTemplateCode.trim()
@@ -288,7 +285,7 @@ export default function NotificationConfigPanel() {
     try {
       const credentials = channel === 'email'
         ? { host: smtpHost, port: Number(smtpPort), user: smtpUser, pass: smtpPass }
-        : { phoneNumberId: waPhoneNumberId, businessAccountId: waBusinessAccountId, accessToken: waAccessToken };
+        : { phoneNumberId: waPhoneNumberId, accessToken: waAccessToken };
 
       const res = await fetch(`/api/notifications/configs/${channel}/test`, {
         method: 'POST',
@@ -732,24 +729,6 @@ export default function NotificationConfigPanel() {
                   </div>
 
                   <div>
-                    <label htmlFor="wa-business-account-id" className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
-                      ID de cuenta de WhatsApp Business (WABA)
-                    </label>
-                    <input
-                      id="wa-business-account-id"
-                      type="text"
-                      value={waBusinessAccountId}
-                      onChange={(e) => setWaBusinessAccountId(e.target.value)}
-                      aria-describedby="wa-template-history-help"
-                      placeholder="ID de la cuenta de Meta"
-                      className="w-full px-3 py-2 rounded-xl text-xs text-slate-800 font-mono bg-white border border-slate-200 outline-hidden focus:ring-2 focus:ring-[#14BE99]"
-                    />
-                    <p id="wa-template-history-help" className="text-[10px] text-slate-500 mt-1">
-                      Permite mostrar en el chat el texto de las plantillas enviadas. El token debe tener permiso de lectura de plantillas (whatsapp_business_management).
-                    </p>
-                  </div>
-
-                  <div>
                     <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
                       Permanent Access Token (Bearer) {waEnabled ? <span className="text-red-500">*</span> : ''}
                     </label>
@@ -916,6 +895,10 @@ export default function NotificationConfigPanel() {
                 <h3 className="font-extrabold text-xs text-[#0141BC]">Plantillas del Sistema</h3>
                 <p className="text-[11px] text-slate-500">
                   Variables disponibles para usar en el texto: <code className="bg-slate-100 text-[#0141BC] px-1 py-0.5 rounded font-mono text-[10px]">{`{{patientName}}`}</code>, <code className="bg-slate-100 text-[#0141BC] px-1 py-0.5 rounded font-mono text-[10px]">{`{{doctorName}}`}</code>, <code className="bg-slate-100 text-[#0141BC] px-1 py-0.5 rounded font-mono text-[10px]">{`{{orderId}}`}</code>, <code className="bg-slate-100 text-[#0141BC] px-1 py-0.5 rounded font-mono text-[10px]">{`{{recipeUrl}}`}</code>
+                </p>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Para mostrar en el chat el texto de una plantilla de WhatsApp, copiá acá su contenido con el mismo código de Meta.
+                  Para RECETA_EMITIDA, usá {`{{patientName}}`}, {`{{orderId}}`} y {`{{recipeLink}}`}.
                 </p>
               </div>
               <button
