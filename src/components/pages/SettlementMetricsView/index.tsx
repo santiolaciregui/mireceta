@@ -38,6 +38,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { CustomDatePicker } from '../../common/CustomDatePicker';
+import { createSettlementRoster, professionalName } from '../../../utils/settlementProfessionals';
 
 interface SettlementMetricsViewProps {
   orders: MedicalOrder[];
@@ -88,7 +89,7 @@ export default function SettlementMetricsView({
   });
 
   // Professional / Collaborator filter
-  // Value can be: 'all', 'doctors_only', 'collaborators_only', 'patient_self', or a specific person name / ID
+  // Value can be: 'all', 'doctors_only', 'collaborators_only', 'patient_self', or a specific user ID
   const [selectedProfessional, setSelectedProfessional] = useState<string>('all');
 
   // Status and OS filters
@@ -158,7 +159,7 @@ export default function SettlementMetricsView({
     id?: string;
     rate: number;
     isCustomRate?: boolean;
-    userId?: string;
+    userId: string;
   } | null>(null);
   const [inspectingCustomRate, setInspectingCustomRate] = useState<string>('');
   const [isSavingPersonRate, setIsSavingPersonRate] = useState<boolean>(false);
@@ -234,73 +235,18 @@ if (onUpdateUser) {
     }
   };
 
-  // Helper: extract doctor name from an order
-  const getOrderDoctorName = (order: MedicalOrder): string => {
-    if (order.issuedByDoctorName) return order.issuedByDoctorName;
-    if (order.auditLog && order.auditLog.length > 0) {
-      // Find audit entry where status was set to Emitida, Enviada, or Aprobada
-      const emitEntry = order.auditLog.find(
-        (log) =>
-          log.action.includes('Emitida') ||
-          log.action.includes('Receta adjuntada') ||
-          log.action.includes('Aprobada')
-      );
-      if (emitEntry && emitEntry.user && !emitEntry.user.includes('Sistema') && !emitEntry.user.includes('Paciente')) {
-        return emitEntry.user.replace(/\(.*\)/, '').trim();
-      }
-    }
-    if (order.lastConsultationDoctor) return order.lastConsultationDoctor;
-    return 'Sin médico asignado';
-  };
-
-  // Helper: extract collaborator name from an order
-  const getOrderCollaboratorName = (order: MedicalOrder): string => {
-    if (order.createdByOperatorName) return order.createdByOperatorName;
-    if (order.auditLog && order.auditLog.length > 0) {
-      const createEntry = order.auditLog.find((log) => log.action === 'Creada');
-      if (createEntry && createEntry.user && !createEntry.user.includes('Paciente')) {
-        return createEntry.user;
-      }
-    }
-    return 'Paciente (Autogestión)';
-  };
-
-  const currentUserName = currentUser ? `${currentUser.name} ${currentUser.lastName}`.trim() : '';
+  const roster = useMemo(() => createSettlementRoster(users), [users]);
+  const { doctors: doctorsList, collaborators: collaboratorsList } = roster;
+  const attribution = useMemo(
+    () => new Map(orders.map(order => [order, roster.attribute(order)] as const)),
+    [orders, roster],
+  );
   const effectiveOrders = useMemo(() => {
     if (currentUser?.role === 'medico') {
-      return orders.filter(o => {
-        const docName = getOrderDoctorName(o);
-        return docName === currentUserName || (currentUser.medicoName && docName === currentUser.medicoName);
-      });
+      return orders.filter(order => attribution.get(order)?.doctor?.id === currentUser.id);
     }
     return orders;
-  }, [orders, currentUser, currentUserName]);
-
-  // List of distinct doctors from users and orders
-  const doctorsList = useMemo(() => {
-    const fromUsers = users
-      .filter((u) => u.role === 'medico' && u.status === 'Activo')
-      .map((u) => `${u.name} ${u.lastName}`.trim());
-
-    const fromOrders = effectiveOrders
-      .map((o) => getOrderDoctorName(o))
-      .filter((name) => name && name !== 'Sin médico asignado');
-
-    return Array.from(new Set([...fromUsers, ...fromOrders])).sort();
-  }, [users, effectiveOrders]);
-
-  // List of distinct collaborators from users and orders
-  const collaboratorsList = useMemo(() => {
-    const fromUsers = users
-      .filter((u) => u.role === 'colaborador' && u.status === 'Activo')
-      .map((u) => `${u.name} ${u.lastName}`.trim());
-
-    const fromOrders = effectiveOrders
-      .map((o) => getOrderCollaboratorName(o))
-      .filter((name) => name && name !== 'Paciente (Autogestión)');
-
-    return Array.from(new Set([...fromUsers, ...fromOrders])).sort();
-  }, [users, effectiveOrders]);
+  }, [orders, currentUser, attribution]);
 
   // Unique Obras Sociales in orders
   const obrasSocialesList = useMemo(() => {
@@ -321,22 +267,13 @@ if (onUpdateUser) {
       }
 
       // 2. Professional Filter
-      const docName = getOrderDoctorName(order);
-      const colabName = getOrderCollaboratorName(order);
+      const { doctor, collaborator, patientManaged, doctorName, collaboratorName } = attribution.get(order)!;
 
-      if (selectedProfessional === 'doctors_only') {
-        if (docName === 'Sin médico asignado') return false;
-      } else if (selectedProfessional === 'collaborators_only') {
-        if (colabName === 'Paciente (Autogestión)') return false;
-      } else if (selectedProfessional === 'patient_self') {
-        if (colabName !== 'Paciente (Autogestión)') return false;
-      } else if (selectedProfessional.startsWith('doc:')) {
-        const targetDoc = selectedProfessional.replace('doc:', '');
-        if (docName !== targetDoc) return false;
-      } else if (selectedProfessional.startsWith('colab:')) {
-        const targetColab = selectedProfessional.replace('colab:', '');
-        if (colabName !== targetColab) return false;
-      }
+      if (selectedProfessional === 'doctors_only' && !doctor) return false;
+      if (selectedProfessional === 'collaborators_only' && !collaborator) return false;
+      if (selectedProfessional === 'patient_self' && !patientManaged) return false;
+      if (selectedProfessional.startsWith('doc:') && selectedProfessional !== `doc:${doctor?.id}`) return false;
+      if (selectedProfessional.startsWith('colab:') && selectedProfessional !== `colab:${collaborator?.id}`) return false;
 
       // 3. Status Filter
       if (selectedStatus !== 'all') {
@@ -359,8 +296,8 @@ if (onUpdateUser) {
         const id = (order.id || '').toLowerCase();
         const med = (order.medicationText || '').toLowerCase();
         const os = (order.obraSocial || '').toLowerCase();
-        const doc = docName.toLowerCase();
-        const colab = colabName.toLowerCase();
+        const doc = doctorName.toLowerCase();
+        const colab = collaboratorName.toLowerCase();
 
         const matches =
           patientFull.includes(q) ||
@@ -376,7 +313,7 @@ if (onUpdateUser) {
 
       return true;
     });
-  }, [effectiveOrders, startDate, endDate, selectedProfessional, selectedStatus, selectedObraSocial, searchQuery]);
+  }, [effectiveOrders, attribution, startDate, endDate, selectedProfessional, selectedStatus, selectedObraSocial, searchQuery]);
 
   // 2. AGGREGATED METRICS & KPIS
   const metrics = useMemo(() => {
@@ -408,10 +345,9 @@ if (onUpdateUser) {
       string,
       {
         name: string;
-        userId?: string;
+        userId: string;
         rate: number;
         isCustomRate: boolean;
-        assignedDoctor?: string;
         totalCreated: number;
         emittedCount: number;
         inProcessCount: number;
@@ -420,17 +356,13 @@ if (onUpdateUser) {
       }
     > = {};
 
-    collaboratorsList.forEach((colab) => {
-      const userObj = users.find((u) => u.role === 'colaborador' && `${u.name} ${u.lastName}`.trim().toLowerCase() === colab.toLowerCase());
-      const hasCustom = userObj?.rate !== undefined && userObj?.rate !== null && userObj.rate > 0;
-      const rate = hasCustom ? (userObj!.rate as number) : collaboratorRate;
-
-      collaboratorStatsMap[colab] = {
-        name: colab,
-        userId: userObj?.id,
-        rate,
+    collaboratorsList.forEach(collaborator => {
+      const hasCustom = (collaborator.rate ?? 0) > 0;
+      collaboratorStatsMap[collaborator.id] = {
+        name: professionalName(collaborator),
+        userId: collaborator.id,
+        rate: hasCustom ? collaborator.rate! : collaboratorRate,
         isCustomRate: hasCustom,
-        assignedDoctor: userObj?.medicoName,
         totalCreated: 0,
         emittedCount: 0,
         inProcessCount: 0,
@@ -445,7 +377,7 @@ if (onUpdateUser) {
       string,
       {
         name: string;
-        userId?: string;
+        userId: string;
         rate: number;
         isCustomRate: boolean;
         linkedCollaborators: string[];
@@ -457,21 +389,12 @@ if (onUpdateUser) {
       }
     > = {};
 
-    doctorsList.forEach((doc) => {
-      const userObj = users.find(
-        (u) =>
-          u.role === 'medico' &&
-          (`${u.name} ${u.lastName}`.trim().toLowerCase() === doc.toLowerCase() ||
-           u.lastName.trim().toLowerCase() === doc.toLowerCase() ||
-           `Dr. ${u.lastName}`.trim().toLowerCase() === doc.toLowerCase())
-      );
-      const hasCustom = userObj?.rate !== undefined && userObj?.rate !== null && userObj.rate > 0;
-      const rate = hasCustom ? (userObj!.rate as number) : doctorRate;
-
-      doctorStatsMap[doc] = {
-        name: doc,
-        userId: userObj?.id,
-        rate,
+    doctorsList.forEach(doctor => {
+      const hasCustom = (doctor.rate ?? 0) > 0;
+      doctorStatsMap[doctor.id] = {
+        name: professionalName(doctor),
+        userId: doctor.id,
+        rate: hasCustom ? doctor.rate! : doctorRate,
         isCustomRate: hasCustom,
         linkedCollaborators: [],
         totalEmitted: 0,
@@ -484,72 +407,28 @@ if (onUpdateUser) {
 
     // Populate stats from filtered orders
     filteredOrders.forEach((order) => {
-      const colabName = getOrderCollaboratorName(order);
-      const docName = getOrderDoctorName(order);
+      const { collaborator, doctor, collaboratorName } = attribution.get(order)!;
       const isEmitted = order.status === 'Emitida' || order.status === 'Enviada';
       const isInProcess = order.status === 'En revisión' || order.status === 'Aprobada' || order.status === 'Solicita más información';
       const isRejected = order.status === 'Rechazada';
       const orderAmount = order.paymentStatus === 'approved' ? parseFloat(order.paymentAmount || '0') || 0 : 0;
 
-      // Collaborator entry
-      if (colabName !== 'Paciente (Autogestión)') {
-        if (!collaboratorStatsMap[colabName]) {
-          const userObj = users.find((u) => u.role === 'colaborador' && `${u.name} ${u.lastName}`.trim().toLowerCase() === colabName.toLowerCase());
-          const hasCustom = userObj?.rate !== undefined && userObj?.rate !== null && userObj.rate > 0;
-          const rate = hasCustom ? (userObj!.rate as number) : collaboratorRate;
-
-          collaboratorStatsMap[colabName] = {
-            name: colabName,
-            userId: userObj?.id,
-            rate,
-            isCustomRate: hasCustom,
-            assignedDoctor: userObj?.medicoName,
-            totalCreated: 0,
-            emittedCount: 0,
-            inProcessCount: 0,
-            rejectedCount: 0,
-            payout: 0
-          };
-        }
-        const cStat = collaboratorStatsMap[colabName];
+      if (collaborator) {
+        const cStat = collaboratorStatsMap[collaborator.id];
         cStat.totalCreated += 1;
         if (isEmitted) cStat.emittedCount += 1;
         if (isInProcess) cStat.inProcessCount += 1;
         if (isRejected) cStat.rejectedCount += 1;
       }
 
-      // Doctor entry
-      if (docName !== 'Sin médico asignado') {
-        if (!doctorStatsMap[docName]) {
-          const userObj = users.find(
-            (u) =>
-              u.role === 'medico' &&
-              (`${u.name} ${u.lastName}`.trim().toLowerCase() === docName.toLowerCase() ||
-               u.lastName.trim().toLowerCase() === docName.toLowerCase())
-          );
-          const hasCustom = userObj?.rate !== undefined && userObj?.rate !== null && userObj.rate > 0;
-          const rate = hasCustom ? (userObj!.rate as number) : doctorRate;
-
-          doctorStatsMap[docName] = {
-            name: docName,
-            userId: userObj?.id,
-            rate,
-            isCustomRate: hasCustom,
-            linkedCollaborators: [],
-            totalEmitted: 0,
-            inProcessCount: 0,
-            rejectedCount: 0,
-            totalCollected: 0,
-            payout: 0
-          };
-        }
-        const dStat = doctorStatsMap[docName];
+      if (doctor) {
+        const dStat = doctorStatsMap[doctor.id];
         if (isEmitted) dStat.totalEmitted += 1;
         if (isInProcess) dStat.inProcessCount += 1;
         if (isRejected) dStat.rejectedCount += 1;
         dStat.totalCollected += orderAmount;
-        if (colabName !== 'Paciente (Autogestión)' && !dStat.linkedCollaborators.includes(colabName)) {
-          dStat.linkedCollaborators.push(colabName);
+        if (collaborator && !dStat.linkedCollaborators.includes(collaboratorName)) {
+          dStat.linkedCollaborators.push(collaboratorName);
         }
       }
     });
@@ -622,7 +501,7 @@ if (onUpdateUser) {
         both: bothCount
       }
     };
-  }, [filteredOrders, collaboratorsList, doctorsList, collaboratorRate, doctorRate, settlementBasis]);
+  }, [filteredOrders, attribution, collaboratorsList, doctorsList, collaboratorRate, doctorRate, settlementBasis]);
 
   // Export filtered dataset to CSV
   const handleExportCsv = () => {
@@ -650,8 +529,8 @@ if (onUpdateUser) {
       o.patientDni || '',
       `"${o.obraSocial || ''}"`,
       `"${(o.medicationText || '').replace(/"/g, '""')}"`,
-      `"${getOrderCollaboratorName(o)}"`,
-      `"${getOrderDoctorName(o)}"`,
+      `"${attribution.get(o)!.collaboratorName}"`,
+      `"${attribution.get(o)!.doctorName}"`,
       o.status,
       o.paymentStatus || 'pending',
       o.paymentAmount || '0',
@@ -674,14 +553,12 @@ if (onUpdateUser) {
   // Inspecting modal orders list
   const inspectingPersonOrders = useMemo(() => {
     if (!inspectingPerson) return [];
-    return filteredOrders.filter((order) => {
-      if (inspectingPerson.type === 'collaborator') {
-        return getOrderCollaboratorName(order) === inspectingPerson.name;
-      } else {
-        return getOrderDoctorName(order) === inspectingPerson.name;
-      }
+    return filteredOrders.filter(order => {
+      const { collaborator, doctor } = attribution.get(order)!;
+      const person = inspectingPerson.type === 'collaborator' ? collaborator : doctor;
+      return person?.id === inspectingPerson.userId;
     });
-  }, [inspectingPerson, filteredOrders]);
+  }, [inspectingPerson, filteredOrders, attribution]);
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-slate-50 font-sans">
@@ -905,8 +782,8 @@ if (onUpdateUser) {
               {doctorsList.length > 0 && (
                 <optgroup label="Médicos">
                   {doctorsList.map((doc) => (
-                    <option key={`doc:${doc}`} value={`doc:${doc}`}>
-                      Dr/a. {doc}
+                    <option key={doc.id} value={`doc:${doc.id}`}>
+                      {professionalName(doc)}
                     </option>
                   ))}
                 </optgroup>
@@ -914,8 +791,8 @@ if (onUpdateUser) {
               {collaboratorsList.length > 0 && (
                 <optgroup label="Colaboradores">
                   {collaboratorsList.map((colab) => (
-                    <option key={`colab:${colab}`} value={`colab:${colab}`}>
-                      {colab}
+                    <option key={colab.id} value={`colab:${colab.id}`}>
+                      {professionalName(colab)}
                     </option>
                   ))}
                 </optgroup>
@@ -1255,7 +1132,7 @@ if (onUpdateUser) {
 
                 <div className="divide-y divide-slate-100">
                   {metrics.collaboratorStats.slice(0, 4).map((c) => (
-                    <div key={c.name} className="py-3 flex items-center justify-between text-xs">
+                    <div key={c.userId} className="py-3 flex items-center justify-between text-xs">
                       <div>
                         <p className="font-bold text-slate-800">{c.name}</p>
                         <p className="text-[11px] text-slate-500">
@@ -1290,7 +1167,7 @@ if (onUpdateUser) {
 
                 <div className="divide-y divide-slate-100">
                   {metrics.doctorStats.slice(0, 4).map((d) => (
-                    <div key={d.name} className="py-3 flex items-center justify-between text-xs">
+                    <div key={d.userId} className="py-3 flex items-center justify-between text-xs">
                       <div>
                         <p className="font-bold text-slate-800">Dr/a. {d.name}</p>
                         <p className="text-[11px] text-slate-500">
@@ -1357,7 +1234,7 @@ if (onUpdateUser) {
                     {metrics.collaboratorStats.map((c) => {
                       const eff = c.totalCreated > 0 ? Math.round((c.emittedCount / c.totalCreated) * 100) : 0;
                       return (
-                        <tr key={c.name} className="hover:bg-slate-50/80 transition-colors">
+                        <tr key={c.userId} className="hover:bg-slate-50/80 transition-colors">
                           <td className="py-3.5 px-4">
                             <div className="flex items-center gap-2.5">
                               <div className="h-8 w-8 rounded-full bg-blue-100 text-blue-700 font-bold flex items-center justify-center shrink-0 text-xs">
@@ -1464,7 +1341,7 @@ if (onUpdateUser) {
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium">
                     {metrics.doctorStats.map((d) => (
-                      <tr key={d.name} className="hover:bg-slate-50/80 transition-colors">
+                      <tr key={d.userId} className="hover:bg-slate-50/80 transition-colors">
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-2.5">
                             <div className="h-8 w-8 rounded-full bg-indigo-100 text-indigo-700 font-bold flex items-center justify-center shrink-0 text-xs">
@@ -1568,8 +1445,7 @@ if (onUpdateUser) {
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium">
                     {filteredOrders.map((o) => {
-                      const doc = getOrderDoctorName(o);
-                      const colab = getOrderCollaboratorName(o);
+                      const { doctorName: doc, collaboratorName: colab } = attribution.get(o)!;
                       const isApproved = o.paymentStatus === 'approved';
                       const isExempt = o.paymentStatus === 'exempt' || String(o.paymentAmount) === '0' || o.paymentMethod === 'bonificado';
 
@@ -1716,7 +1592,7 @@ if (onUpdateUser) {
                 <span className="text-base font-black text-slate-900">
                   $
                   {(
-                    (settlementBasis === 'emitted' && inspectingPerson.type === 'collaborator'
+                    (inspectingPerson.type === 'doctor' || settlementBasis === 'emitted'
                       ? inspectingPersonOrders.filter((o) => o.status === 'Emitida' || o.status === 'Enviada').length
                       : inspectingPersonOrders.length) * inspectingPerson.rate
                   ).toLocaleString('es-AR')}
@@ -1847,7 +1723,7 @@ if (onUpdateUser) {
             </thead>
             <tbody>
               {metrics.collaboratorStats.map((c) => (
-                <tr key={c.name} className="border-b border-slate-200">
+                <tr key={c.userId} className="border-b border-slate-200">
                   <td className="py-1 px-2 font-bold text-slate-900 border-r border-slate-200">{c.name}</td>
                   <td className="py-1 px-2 text-center border-r border-slate-200">{c.totalCreated}</td>
                   <td className="py-1 px-2 text-center font-bold text-slate-900 border-r border-slate-200">{c.emittedCount}</td>
@@ -1909,7 +1785,7 @@ if (onUpdateUser) {
             </thead>
             <tbody>
               {metrics.doctorStats.map((d) => (
-                <tr key={d.name} className="border-b border-slate-200">
+                <tr key={d.userId} className="border-b border-slate-200">
                   <td className="py-1 px-2 font-bold text-slate-900 border-r border-slate-200">Dr/a. {d.name}</td>
                   <td className="py-1 px-2 text-center font-bold text-slate-900 border-r border-slate-200">{d.totalEmitted}</td>
                   <td className="py-1 px-2 text-center border-r border-slate-200">{d.inProcessCount}</td>
