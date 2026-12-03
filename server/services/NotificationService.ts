@@ -838,7 +838,9 @@ export class NotificationService {
             patientName,
             orderId
           },
-          body: `¡Hola ${patientName}! Tu receta #${orderId} ya ha sido emitida y transmitida a la red de farmacias.\nPodrá retirarla con su DNI o Carnet de obra social que lo acredite.`
+          body: recipePdfUrl === 'IOMA'
+            ? `¡Hola ${patientName}! Tu receta médica #${orderId} ya ha sido emitida y transmitida a la red de farmacias.\nPara visualizarla y retirarla ya está  disponible en la aplicación de IOMA desde tu teléfono, opción: mis recetas para retirar.`
+            : `¡Hola ${patientName}! Tu receta #${orderId} ya ha sido emitida y transmitida a la red de farmacias.\nPodrá retirarla con su DNI o Carnet de obra social que lo acredite.`
         });
       }
 
