@@ -1,3 +1,4 @@
+import { parseWhatsAppDeliveryEvents, verifyWhatsAppSignature } from '../services/notification/WhatsAppDelivery.js';
 import { Request, Response, NextFunction } from 'express';
 import { notificationService } from '../services/NotificationService.js';
 import { NotificationChannel } from '../services/notification/adapters/NotificationAdapter.js';
@@ -177,6 +178,19 @@ export class NotificationController {
 
   handleInboundWebhook = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
+      const events = parseWhatsAppDeliveryEvents(req.body);
+      if (events.length > 0) {
+        const secret = process.env.WHATSAPP_APP_SECRET?.trim();
+        if (!secret) {
+          res.status(503).json({ error: 'WhatsApp status verification is unavailable' });
+          return;
+        }
+        if (!verifyWhatsAppSignature(req.whatsAppWebhookBody, req.get('x-hub-signature-256'), secret)) {
+          res.status(403).json({ error: 'Invalid WhatsApp webhook signature' });
+          return;
+        }
+        await notificationService.recordWhatsAppDelivery(events);
+      }
       const result = await notificationService.processInboundWhatsAppPayload(req.body);
       res.status(200).json(result);
     } catch (err) {

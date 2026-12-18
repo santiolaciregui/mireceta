@@ -31,6 +31,12 @@ export interface NotificationLog {
   subject?: string;
   body: string;
   status: 'sent' | 'failed' | 'pending';
+  messageId?: string;
+  delivery?: {
+    status: 'sent' | 'delivered' | 'read' | 'failed';
+    at: string;
+    errorCodes?: number[];
+  };
   error?: string;
   sentAt: string;
 }

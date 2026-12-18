@@ -1,3 +1,4 @@
+import type { NotificationLog } from '../../../services/notificationService';
 import React, { useState, useEffect } from 'react';
 import {
   Mail,
@@ -33,17 +34,14 @@ interface NotificationTemplate {
   isActive: boolean;
 }
 
-interface NotificationLog {
-  _id: string;
-  recipient: string;
-  channel: 'email' | 'whatsapp';
-  templateCode?: string;
-  subject?: string;
-  body: string;
-  status: 'sent' | 'failed' | 'pending';
-  error?: string;
-  sentAt: string;
-}
+const notificationStatusLabels = {
+  sent: 'Enviado',
+  accepted: 'Aceptado por Meta',
+  pending: 'Pendiente',
+  delivered: 'Entregado',
+  read: 'Leído',
+  failed: 'Fallido'
+};
 
 export default function NotificationConfigPanel() {
   const [activeTab, setActiveTab] = useState<'channels' | 'templates' | 'test' | 'logs'>('channels');
@@ -1213,35 +1211,39 @@ export default function NotificationConfigPanel() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium">
-                    {logs.map((log) => (
-                      <tr key={log._id} className="hover:bg-slate-50">
-                        <td className="py-2.5 px-3 text-slate-500 text-[11px]">
-                          {new Date(log.sentAt).toLocaleString()}
-                        </td>
-                        <td className="py-2.5 px-3 uppercase font-bold text-[10px]">
-                          <span className={`px-2 py-0.5 rounded-full ${
-                            log.channel === 'email' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'
-                          }`}>
-                            {log.channel}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 font-mono text-slate-800">{log.recipient}</td>
-                        <td className="py-2.5 px-3 max-w-xs truncate text-slate-600" title={log.body}>
-                          {log.templateCode ? `[${log.templateCode}] ${log.body}` : log.body}
-                        </td>
-                        <td className="py-2.5 px-3">
-                          {log.status === 'sent' ? (
-                            <span className="inline-flex items-center gap-1 text-emerald-700 font-bold text-[11px]">
-                              <Check className="h-3 w-3" /> Enviado
+                    {logs.map((log) => {
+                      const acceptedByMeta = log.channel === 'whatsapp' && log.status === 'sent' && log.messageId?.startsWith('wamid.');
+                      const status = log.delivery?.status ?? (acceptedByMeta ? 'accepted' : log.status);
+                      const metaError = log.delivery?.errorCodes?.length ? `Meta · ${log.delivery.errorCodes.join(', ')}` : undefined;
+                      const statusTime = log.delivery ? new Date(log.delivery.at).toLocaleString('es-AR') : undefined;
+                      return (
+                        <tr key={log._id} className="hover:bg-slate-50">
+                          <td className="py-2.5 px-3 text-slate-500 text-[11px]">
+                            {new Date(log.sentAt).toLocaleString()}
+                          </td>
+                          <td className="py-2.5 px-3 uppercase font-bold text-[10px]">
+                            <span className={`px-2 py-0.5 rounded-full ${
+                              log.channel === 'email' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'
+                            }`}>
+                              {log.channel}
                             </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-red-700 font-bold text-[11px]" title={log.error}>
-                              <AlertCircle className="h-3 w-3" /> Fallido
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-slate-800">{log.recipient}</td>
+                          <td className="py-2.5 px-3 max-w-xs truncate text-slate-600" title={log.body}>
+                            {log.templateCode ? `[${log.templateCode}] ${log.body}` : log.body}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span
+                              className={`inline-flex items-center gap-1 font-bold text-[11px] ${status === 'failed' ? 'text-red-700' : status === 'read' || status === 'delivered' ? 'text-emerald-700' : 'text-slate-600'}`}
+                              title={[log.error, metaError, statusTime].filter(Boolean).join(' · ') || undefined}
+                            >
+                              {status === 'failed' ? <AlertCircle className="h-3 w-3" /> : <Check className="h-3 w-3" />}
+                              {notificationStatusLabels[status]}
                             </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

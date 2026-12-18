@@ -1,3 +1,4 @@
+import type { WhatsAppDeliveryEvent } from './notification/WhatsAppDelivery.js';
 import { whatsAppChatText } from './notification/WhatsAppMessageText.js';
 import { AdapterRegistry } from './notification/adapters/AdapterRegistry.js';
 import { NotificationChannel, SendNotificationResult, TestConnectionResult } from './notification/adapters/NotificationAdapter.js';
@@ -444,6 +445,10 @@ export class NotificationService {
     return this.logRepo.findLogsByTenant(tenantId, limit);
   }
 
+  public async recordWhatsAppDelivery(events: WhatsAppDeliveryEvent[]): Promise<void> {
+    await this.logRepo.recordWhatsAppDelivery(events);
+  }
+
   /**
    * Processes inbound webhook from Meta WhatsApp Cloud API and persists incoming messages
    * into both Patient and Order chat histories.
@@ -786,7 +791,19 @@ export class NotificationService {
       method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
     });
     const sent = await sendResponse.json() as { messages?: Array<{ id?: string }>; error?: { message?: string } };
-    return sendResponse.ok ? { success: true, messageId: sent.messages?.[0]?.id, messageText: payload[type]?.caption || '' } : { success: false, error: sent.error?.message || 'WhatsApp rechazó el archivo.' };
+    const result: SendNotificationResult = sendResponse.ok
+      ? { success: true, messageId: sent.messages?.[0]?.id, messageText: payload[type]?.caption || '' }
+      : { success: false, error: sent.error?.message || 'WhatsApp rechazó el archivo.' };
+    await this.logRepo.createLog({
+      tenantId,
+      recipient: patientPhone,
+      channel: 'whatsapp',
+      body: caption,
+      status: result.success ? 'sent' : 'failed',
+      messageId: result.messageId,
+      error: result.error
+    });
+    return result;
   }
 
   /**

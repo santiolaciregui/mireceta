@@ -1,3 +1,4 @@
+import { captureWhatsAppWebhookBody } from '../server/services/notification/WhatsAppDelivery.js';
 import express from 'express';
 import {mountAnalyticsBodyLimit} from '../server/middlewares/analytics.middleware.js';
 import { connectDB, getDBState } from '../server/config/db.js';
@@ -6,7 +7,7 @@ import { errorHandler } from '../server/middlewares/error.middleware.js';
 
 const app = express();
 mountAnalyticsBodyLimit(app);
-app.use(express.json({ limit: '50mb' }));
+app.use(express.json({ limit: '50mb', verify: captureWhatsAppWebhookBody }));
 
 // CORS & Preflight handler for Vercel
 app.use((req, res, next) => {
