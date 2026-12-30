@@ -523,8 +523,8 @@ export class OrderService {
       currentUser,
       action: 'ORDER_CREATE',
       entity: 'Order',
-      entityId: newId,
-      details: `Creada receta ${newId} para paciente ${newOrder.patientName} ${newOrder.patientLastName}`,
+      entityId: createdOrder.id,
+      details: `Creada receta ${createdOrder.id} para paciente ${newOrder.patientName} ${newOrder.patientLastName}`,
       changes: {
         firstRequestBenefit: createdOrder.firstRequestBenefit,
         submittedCoverage: coverageSnapshot(orderData),

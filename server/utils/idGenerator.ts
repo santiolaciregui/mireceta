@@ -1,3 +1,5 @@
+import { randomInt } from 'node:crypto';
+
 /**
  * Centralized ID generator for domain entities to ensure uniform, predictable identifier formats.
  */
@@ -15,8 +17,7 @@ export function generatePatientId(count: number): string {
 }
 
 export function generateOrderId(): string {
-  const random = Math.floor(1000 + Math.random() * 9000);
-  return `REC-${random}`;
+  return `REC-${randomInt(100_000_000_000, 1_000_000_000_000)}`;
 }
 
 export function generateTenantId(count: number): string {

@@ -1,6 +1,9 @@
 import type { ClientSession, QueryFilter, UpdateQuery } from 'mongoose';
 import { Order, IMedicalOrder, IAuditLogEntry } from '../models/Order.js';
 import { cleanDni, cleanPhone } from '../utils/formatters.js';
+import { generateOrderId } from '../utils/idGenerator.js';
+
+const MAX_ORDER_INSERT_ATTEMPTS = 3;
 
 export class OrderRepository {
   async findAccessSnapshot(id: string) {
@@ -133,8 +136,21 @@ export class OrderRepository {
   }
 
   async create(orderData: Partial<IMedicalOrder>): Promise<IMedicalOrder> {
-    const newOrder = new Order(orderData);
-    return newOrder.save();
+    let id = orderData.id;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await new Order({ ...orderData, id }).save();
+      } catch (error) {
+        const duplicate = error as { code?: number; keyPattern?: { id?: number }; keyValue?: { id?: string } };
+        const isDuplicateOrderId = duplicate?.code === 11000
+          && (duplicate.keyPattern?.id === 1 || (id !== undefined && duplicate.keyValue?.id === id));
+        if (!isDuplicateOrderId) throw error;
+        if (attempt === MAX_ORDER_INSERT_ATTEMPTS) {
+          throw Object.assign(new Error('No pudimos asignar un número a la solicitud. Volvé a intentar.', { cause: error }), { status: 503 });
+        }
+        id = generateOrderId();
+      }
+    }
   }
 
   // US-016: claim checkout before contacting the provider; promotion uses the same snapshot.
